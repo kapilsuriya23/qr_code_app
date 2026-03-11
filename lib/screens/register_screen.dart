@@ -29,6 +29,7 @@ class _RegisterScreenState extends State<RegisterScreen>
   bool _obscurePass = true;
   bool _obscureConfirm = true;
   bool _loading = false;
+  bool _registerPressed = false;
   String? _errorMsg;
 
   late AnimationController _animCtrl;
@@ -89,8 +90,8 @@ class _RegisterScreenState extends State<RegisterScreen>
       Navigator.pushAndRemoveUntil(
         context,
         PageRouteBuilder(
-          pageBuilder: (_, _, _) => const LoginScreen(),
-          transitionsBuilder: (_, anim, _, child) =>
+          pageBuilder: (_, __, ___) => const LoginScreen(),
+          transitionsBuilder: (_, anim, __, child) =>
               FadeTransition(opacity: anim, child: child),
           transitionDuration: const Duration(milliseconds: 350),
         ),
@@ -187,7 +188,7 @@ class _RegisterScreenState extends State<RegisterScreen>
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          "Create\nAccount.",
+          "Create Account.",
           style: TextStyle(
             color: _textPrimary,
             fontSize: 38,
@@ -198,7 +199,7 @@ class _RegisterScreenState extends State<RegisterScreen>
         ),
         const SizedBox(height: 10),
         Text(
-          "Join QR Studio — it's free",
+          "Join QR Code App for free",
           style: TextStyle(color: _textSecondary, fontSize: 15),
         ),
       ],
@@ -353,40 +354,68 @@ class _RegisterScreenState extends State<RegisterScreen>
 
   Widget _buildRegisterButton() {
     return GestureDetector(
-      onTap: _loading ? null : _register,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        height: 56,
-        decoration: BoxDecoration(
-          color: _loading ? _accent.withOpacity(0.6) : _accent,
-          borderRadius: BorderRadius.circular(14),
-          boxShadow: [
-            BoxShadow(
-              color: _accent.withOpacity(0.3),
-              blurRadius: 18,
-              offset: const Offset(0, 6),
-            ),
-          ],
-        ),
-        child: Center(
-          child: _loading
-              ? SizedBox(
-                  width: 22,
-                  height: 22,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.5,
-                    valueColor: AlwaysStoppedAnimation(const Color(0xFF1A1A1A)),
+      onTapDown: _loading
+          ? null
+          : (_) => setState(() => _registerPressed = true),
+      onTapUp: _loading
+          ? null
+          : (_) {
+              setState(() => _registerPressed = false);
+              _register();
+            },
+      onTapCancel: () => setState(() => _registerPressed = false),
+      child: AnimatedScale(
+        scale: _registerPressed ? 0.95 : 1.0,
+        duration: const Duration(milliseconds: 100),
+        curve: Curves.easeInOut,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 100),
+          height: 56,
+          decoration: BoxDecoration(
+            color: _loading
+                ? _accent.withOpacity(0.6)
+                : _registerPressed
+                ? _accent.withOpacity(0.82)
+                : _accent,
+            borderRadius: BorderRadius.circular(14),
+            boxShadow: _registerPressed
+                ? [
+                    BoxShadow(
+                      color: _accent.withOpacity(0.12),
+                      blurRadius: 4,
+                      offset: const Offset(0, 2),
+                    ),
+                  ]
+                : [
+                    BoxShadow(
+                      color: _accent.withOpacity(0.3),
+                      blurRadius: 18,
+                      offset: const Offset(0, 6),
+                    ),
+                  ],
+          ),
+          child: Center(
+            child: _loading
+                ? SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.5,
+                      valueColor: AlwaysStoppedAnimation(
+                        const Color(0xFF1A1A1A),
+                      ),
+                    ),
+                  )
+                : const Text(
+                    "CREATE ACCOUNT",
+                    style: TextStyle(
+                      color: Color(0xFF1A1A1A),
+                      fontWeight: FontWeight.w900,
+                      fontSize: 15,
+                      letterSpacing: 2.5,
+                    ),
                   ),
-                )
-              : const Text(
-                  "CREATE ACCOUNT",
-                  style: TextStyle(
-                    color: Color(0xFF1A1A1A),
-                    fontWeight: FontWeight.w900,
-                    fontSize: 15,
-                    letterSpacing: 2.5,
-                  ),
-                ),
+          ),
         ),
       ),
     );

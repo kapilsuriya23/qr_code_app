@@ -26,6 +26,7 @@ class _LoginScreenState extends State<LoginScreen>
   final _passwordCtrl = TextEditingController();
   bool _obscure = true;
   bool _loading = false;
+  bool _loginPressed = false;
   String? _errorMsg;
 
   late AnimationController _animCtrl;
@@ -74,8 +75,8 @@ class _LoginScreenState extends State<LoginScreen>
       Navigator.pushReplacement(
         context,
         PageRouteBuilder(
-          pageBuilder: (_, _, _) => HomeScreen(),
-          transitionsBuilder: (_, anim, _, child) =>
+          pageBuilder: (_, __, ___) => HomeScreen(),
+          transitionsBuilder: (_, anim, __, child) =>
               FadeTransition(opacity: anim, child: child),
           transitionDuration: const Duration(milliseconds: 350),
         ),
@@ -151,7 +152,7 @@ class _LoginScreenState extends State<LoginScreen>
         ),
         const SizedBox(height: 10),
         Text(
-          "Sign in to continue",
+          "Sign in to continue to QR Code App",
           style: TextStyle(color: _textSecondary, fontSize: 15),
         ),
       ],
@@ -278,40 +279,66 @@ class _LoginScreenState extends State<LoginScreen>
 
   Widget _buildLoginButton() {
     return GestureDetector(
-      onTap: _loading ? null : _login,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        height: 56,
-        decoration: BoxDecoration(
-          color: _loading ? _accent.withOpacity(0.6) : _accent,
-          borderRadius: BorderRadius.circular(14),
-          boxShadow: [
-            BoxShadow(
-              color: _accent.withOpacity(0.3),
-              blurRadius: 18,
-              offset: const Offset(0, 6),
-            ),
-          ],
-        ),
-        child: Center(
-          child: _loading
-              ? SizedBox(
-                  width: 22,
-                  height: 22,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.5,
-                    valueColor: AlwaysStoppedAnimation(const Color(0xFF1A1A1A)),
+      onTapDown: _loading ? null : (_) => setState(() => _loginPressed = true),
+      onTapUp: _loading
+          ? null
+          : (_) {
+              setState(() => _loginPressed = false);
+              _login();
+            },
+      onTapCancel: () => setState(() => _loginPressed = false),
+      child: AnimatedScale(
+        scale: _loginPressed ? 0.95 : 1.0,
+        duration: const Duration(milliseconds: 100),
+        curve: Curves.easeInOut,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 100),
+          height: 56,
+          decoration: BoxDecoration(
+            color: _loading
+                ? _accent.withOpacity(0.6)
+                : _loginPressed
+                ? _accent.withOpacity(0.82)
+                : _accent,
+            borderRadius: BorderRadius.circular(14),
+            boxShadow: _loginPressed
+                ? [
+                    BoxShadow(
+                      color: _accent.withOpacity(0.12),
+                      blurRadius: 4,
+                      offset: const Offset(0, 2),
+                    ),
+                  ]
+                : [
+                    BoxShadow(
+                      color: _accent.withOpacity(0.3),
+                      blurRadius: 18,
+                      offset: const Offset(0, 6),
+                    ),
+                  ],
+          ),
+          child: Center(
+            child: _loading
+                ? SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.5,
+                      valueColor: AlwaysStoppedAnimation(
+                        const Color(0xFF1A1A1A),
+                      ),
+                    ),
+                  )
+                : const Text(
+                    "SIGN IN",
+                    style: TextStyle(
+                      color: Color(0xFF1A1A1A),
+                      fontWeight: FontWeight.w900,
+                      fontSize: 15,
+                      letterSpacing: 2.5,
+                    ),
                   ),
-                )
-              : const Text(
-                  "SIGN IN",
-                  style: TextStyle(
-                    color: Color(0xFF1A1A1A),
-                    fontWeight: FontWeight.w900,
-                    fontSize: 15,
-                    letterSpacing: 2.5,
-                  ),
-                ),
+          ),
         ),
       ),
     );
@@ -342,8 +369,8 @@ class _LoginScreenState extends State<LoginScreen>
       onTap: () => Navigator.push(
         context,
         PageRouteBuilder(
-          pageBuilder: (_, _, _) => const RegisterScreen(),
-          transitionsBuilder: (_, anim, _, child) =>
+          pageBuilder: (_, __, ___) => const RegisterScreen(),
+          transitionsBuilder: (_, anim, __, child) =>
               FadeTransition(opacity: anim, child: child),
           transitionDuration: const Duration(milliseconds: 300),
         ),
