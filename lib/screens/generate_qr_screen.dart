@@ -173,7 +173,7 @@ class _GenerateQRScreenState extends State<GenerateQRScreen>
             ),
             const SizedBox(width: 10),
             Text(
-              "QR STUDIO",
+              "QR GENERATOR",
               style: TextStyle(
                 color: _textPrimary,
                 fontSize: 15,
