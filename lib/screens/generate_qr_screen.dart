@@ -19,6 +19,7 @@ class _GenerateQRScreenState extends State<GenerateQRScreen>
   String qrData = "";
   bool _downloading = false;
   bool _downloaded = false;
+  bool _buttonPressed = false;
 
   // Key to capture the white QR widget as an image
   final GlobalKey _qrKey = GlobalKey();
@@ -56,14 +57,16 @@ class _GenerateQRScreenState extends State<GenerateQRScreen>
     super.dispose();
   }
 
-  void generateQR() {
+  Future<void> generateQR() async {
     if (controller.text.isEmpty) return;
+    final data = controller.text.trim();
     setState(() {
-      qrData = controller.text;
+      qrData = data;
       _downloaded = false;
     });
-    HistoryService.addHistory(controller.text);
     _animController.forward(from: 0);
+    // Persist to the logged-in user's history in SharedPreferences
+    await HistoryService.addHistory(data);
   }
 
   Future<void> _downloadQR() async {
@@ -317,39 +320,54 @@ class _GenerateQRScreenState extends State<GenerateQRScreen>
 
   Widget _buildGenerateButton() {
     return GestureDetector(
-      onTap: generateQR,
-      child: Container(
-        height: 54,
-        decoration: BoxDecoration(
-          color: _accent,
-          borderRadius: BorderRadius.circular(12),
-          boxShadow: [
-            BoxShadow(
-              color: _accent.withOpacity(0.3),
-              blurRadius: 18,
-              offset: const Offset(0, 6),
-            ),
-          ],
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(
-              Icons.qr_code_rounded,
-              color: Color(0xFF1A1A1A),
-              size: 22,
-            ),
-            const SizedBox(width: 10),
-            const Text(
-              "GENERATE QR",
-              style: TextStyle(
-                color: Color(0xFF1A1A1A),
-                fontWeight: FontWeight.w800,
-                fontSize: 14,
-                letterSpacing: 2,
+      onTapDown: (_) => setState(() => _buttonPressed = true),
+      onTapUp: (_) {
+        setState(() => _buttonPressed = false);
+        generateQR(); // async, intentionally not awaited here — UI updates via setState inside
+      },
+      onTapCancel: () => setState(() => _buttonPressed = false),
+      child: AnimatedScale(
+        scale: _buttonPressed ? 0.94 : 1.0,
+        duration: const Duration(milliseconds: 100),
+        curve: Curves.easeInOut,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 100),
+          height: 54,
+          decoration: BoxDecoration(
+            color: _buttonPressed ? _accent.withOpacity(0.80) : _accent,
+            borderRadius: BorderRadius.circular(12),
+            boxShadow: _buttonPressed
+                ? [
+                    BoxShadow(
+                      color: _accent.withOpacity(0.12),
+                      blurRadius: 4,
+                      offset: const Offset(0, 2),
+                    ),
+                  ]
+                : [
+                    BoxShadow(
+                      color: _accent.withOpacity(0.3),
+                      blurRadius: 18,
+                      offset: const Offset(0, 6),
+                    ),
+                  ],
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: const [
+              Icon(Icons.qr_code_rounded, color: Color(0xFF1A1A1A), size: 22),
+              SizedBox(width: 10),
+              Text(
+                "GENERATE QR",
+                style: TextStyle(
+                  color: Color(0xFF1A1A1A),
+                  fontWeight: FontWeight.w800,
+                  fontSize: 14,
+                  letterSpacing: 2,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

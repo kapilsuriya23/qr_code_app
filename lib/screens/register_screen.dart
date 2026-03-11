@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
-import 'home_screen.dart';
+import 'login_screen.dart'; // ← changed from home_screen.dart
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -69,28 +69,63 @@ class _RegisterScreenState extends State<RegisterScreen>
       _loading = true;
       _errorMsg = null;
     });
+
     final err = await AuthService.register(
       name: _nameCtrl.text.trim(),
       email: _emailCtrl.text.trim(),
       password: _passwordCtrl.text,
     );
+
     if (!mounted) return;
+
     if (err != null) {
       setState(() {
         _loading = false;
         _errorMsg = err;
       });
     } else {
+      // ── After successful registration → go to LoginScreen ──
+      // Remove all previous routes so back button can't return to register
       Navigator.pushAndRemoveUntil(
         context,
         PageRouteBuilder(
-          pageBuilder: (_, _, _) => HomeScreen(),
-          transitionsBuilder: (_, anim, _, child) =>
+          pageBuilder: (_, __, ___) => const LoginScreen(),
+          transitionsBuilder: (_, anim, __, child) =>
               FadeTransition(opacity: anim, child: child),
           transitionDuration: const Duration(milliseconds: 350),
         ),
         (_) => false,
       );
+
+      // Show a success snackbar on the login screen after navigation
+      Future.delayed(const Duration(milliseconds: 400), () {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Row(
+                children: [
+                  Icon(Icons.check_circle_rounded, color: _accent, size: 18),
+                  const SizedBox(width: 10),
+                  const Text(
+                    'Account created! Please sign in.',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+              backgroundColor: const Color(0xFF303030),
+              behavior: SnackBarBehavior.floating,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              margin: const EdgeInsets.all(16),
+              duration: const Duration(seconds: 3),
+            ),
+          );
+        }
+      });
     }
   }
 
@@ -152,7 +187,7 @@ class _RegisterScreenState extends State<RegisterScreen>
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          "Create Account.",
+          "Create\nAccount.",
           style: TextStyle(
             color: _textPrimary,
             fontSize: 38,
@@ -163,7 +198,7 @@ class _RegisterScreenState extends State<RegisterScreen>
         ),
         const SizedBox(height: 10),
         Text(
-          "Join QR Code App for Free",
+          "Join QR Studio — it's free",
           style: TextStyle(color: _textSecondary, fontSize: 15),
         ),
       ],

@@ -25,6 +25,9 @@ class _ScanQRScreenState extends State<ScanQRScreen>
   late AnimationController _pulseController;
   late Animation<double> _pulseAnim;
 
+  // MobileScannerController lets us start/stop the camera programmatically
+  final MobileScannerController _scannerController = MobileScannerController();
+
   @override
   void initState() {
     super.initState();
@@ -40,17 +43,19 @@ class _ScanQRScreenState extends State<ScanQRScreen>
   @override
   void dispose() {
     _pulseController.dispose();
+    _scannerController.dispose();
     super.dispose();
   }
 
   void _onDetect(BarcodeCapture capture, BuildContext context) {
     if (_hasScanned) return;
-    final barcodes = capture.barcodes;
-    for (final barcode in barcodes) {
+    for (final barcode in capture.barcodes) {
       final code = barcode.rawValue;
       if (code != null) {
         setState(() => _hasScanned = true);
         _pulseController.stop();
+        // Stop scanner so it doesn't keep detecting while sheet is open
+        _scannerController.stop();
         _showResultSheet(context, code);
         break;
       }
@@ -58,10 +63,17 @@ class _ScanQRScreenState extends State<ScanQRScreen>
   }
 
   void _showResultSheet(BuildContext context, String code) {
+    // Shared reset logic — used by both Scan Again button and sheet dismiss
+    void resetScanner() {
+      setState(() => _hasScanned = false);
+      _scannerController.start();
+      _pulseController.repeat(reverse: true);
+    }
+
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
-      isDismissible: true,
+      isDismissible: true, // swipe-down also resets scanner
       isScrollControlled: true,
       useRootNavigator: true,
       builder: (_) => Padding(
@@ -70,14 +82,17 @@ class _ScanQRScreenState extends State<ScanQRScreen>
         ),
         child: _ResultSheet(
           code: code,
-          onClose: () {
+          onScanAgain: () {
             Navigator.pop(context);
-            setState(() => _hasScanned = false);
-            _pulseController.repeat(reverse: true);
+            resetScanner();
           },
         ),
       ),
-    );
+    ).whenComplete(() {
+      // Fires when sheet is closed ANY way (swipe, tap outside, back button)
+      // Only reset if not already reset by the button
+      if (_hasScanned) resetScanner();
+    });
   }
 
   @override
@@ -120,7 +135,7 @@ class _ScanQRScreenState extends State<ScanQRScreen>
             ),
             const SizedBox(width: 10),
             Text(
-              "QR STUDIO",
+              "QR SCANNER",
               style: TextStyle(
                 color: _textPrimary,
                 fontSize: 15,
@@ -138,7 +153,10 @@ class _ScanQRScreenState extends State<ScanQRScreen>
       body: Stack(
         children: [
           // ── Live camera feed ──────────────────────────────
-          MobileScanner(onDetect: (capture) => _onDetect(capture, context)),
+          MobileScanner(
+            controller: _scannerController,
+            onDetect: (capture) => _onDetect(capture, context),
+          ),
 
           // ── Dark vignette overlay ─────────────────────────
           _buildVignette(),
@@ -148,40 +166,8 @@ class _ScanQRScreenState extends State<ScanQRScreen>
             child: Column(
               children: [
                 const SizedBox(height: 24),
-
-                // instruction label
-                Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 40),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withOpacity(0.55),
-                    borderRadius: BorderRadius.circular(30),
-                    border: Border.all(color: _border),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        Icons.qr_code_scanner_rounded,
-                        color: _accent,
-                        size: 16,
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        "Align QR code within the frame",
-                        style: TextStyle(color: _textPrimary, fontSize: 13),
-                      ),
-                    ],
-                  ),
-                ),
-
+                _buildInstructionPill(),
                 const Spacer(),
-
-                // animated scan frame
                 AnimatedBuilder(
                   animation: _pulseAnim,
                   builder: (_, __) => Transform.scale(
@@ -189,14 +175,35 @@ class _ScanQRScreenState extends State<ScanQRScreen>
                     child: _ScanFrame(accent: _accent),
                   ),
                 ),
-
                 const Spacer(),
-
-                // bottom status bar
                 _buildStatusBar(),
                 const SizedBox(height: 32),
               ],
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildInstructionPill() {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 40),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.black.withOpacity(0.55),
+        borderRadius: BorderRadius.circular(30),
+        border: Border.all(color: _border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.qr_code_scanner_rounded, color: _accent, size: 16),
+          const SizedBox(width: 8),
+          Text(
+            _hasScanned ? "Code detected!" : "Align QR code within the frame",
+            style: TextStyle(color: _textPrimary, fontSize: 13),
           ),
         ],
       ),
@@ -265,7 +272,8 @@ class _ScanQRScreenState extends State<ScanQRScreen>
               ],
             ),
           ),
-          Container(
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 300),
             width: 10,
             height: 10,
             decoration: BoxDecoration(
@@ -298,7 +306,6 @@ class _ScanFrame extends StatelessWidget {
       height: size,
       child: Stack(
         children: [
-          // dim inner fill
           Center(
             child: Container(
               width: size - 20,
@@ -309,8 +316,6 @@ class _ScanFrame extends StatelessWidget {
               ),
             ),
           ),
-
-          // four corner brackets
           ..._corners(size, corner, strokeW, accent),
         ],
       ),
@@ -325,7 +330,6 @@ class _ScanFrame extends StatelessWidget {
   ) {
     final shadow = [BoxShadow(color: color.withOpacity(0.7), blurRadius: 8)];
     return [
-      // top-left
       Positioned(
         top: 0,
         left: 0,
@@ -338,7 +342,6 @@ class _ScanFrame extends StatelessWidget {
           left: true,
         ),
       ),
-      // top-right
       Positioned(
         top: 0,
         right: 0,
@@ -351,7 +354,6 @@ class _ScanFrame extends StatelessWidget {
           left: false,
         ),
       ),
-      // bottom-left
       Positioned(
         bottom: 0,
         left: 0,
@@ -364,7 +366,6 @@ class _ScanFrame extends StatelessWidget {
           left: true,
         ),
       ),
-      // bottom-right
       Positioned(
         bottom: 0,
         right: 0,
@@ -459,7 +460,6 @@ class _CornerPainter extends CustomPainter {
       path.arcToPoint(Offset(w, h - radius), radius: Radius.circular(radius));
       path.lineTo(w, 0);
     }
-
     canvas.drawPath(path, paint);
   }
 
@@ -470,9 +470,9 @@ class _CornerPainter extends CustomPainter {
 // ── Result bottom sheet ─────────────────────────────────────────────────────
 class _ResultSheet extends StatefulWidget {
   final String code;
-  final VoidCallback onClose;
+  final VoidCallback onScanAgain;
 
-  const _ResultSheet({required this.code, required this.onClose});
+  const _ResultSheet({required this.code, required this.onScanAgain});
 
   @override
   State<_ResultSheet> createState() => _ResultSheetState();
@@ -506,7 +506,6 @@ class _ResultSheetState extends State<_ResultSheet> {
   Future<void> _openLink() async {
     try {
       String rawUrl = widget.code.trim();
-      // Prepend scheme if missing
       if (!rawUrl.startsWith('http://') && !rawUrl.startsWith('https://')) {
         rawUrl = 'https://$rawUrl';
       }
@@ -634,16 +633,15 @@ class _ResultSheetState extends State<_ResultSheet> {
 
           const SizedBox(height: 14),
 
-          // ── Copy & Open buttons (always side by side) ────
+          // ── Copy & Open buttons ───────────────────────────
           Row(
             children: [
-              // Copy button
               Expanded(
                 child: GestureDetector(
                   onTap: _copyToClipboard,
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 250),
-                    height: 56,
+                    height: 52,
                     decoration: BoxDecoration(
                       color: _copied ? _accent.withOpacity(0.15) : _surface,
                       borderRadius: BorderRadius.circular(14),
@@ -674,16 +672,13 @@ class _ResultSheetState extends State<_ResultSheet> {
                   ),
                 ),
               ),
-
               const SizedBox(width: 12),
-
-              // Open button
               Expanded(
                 child: GestureDetector(
                   onTap: _isUrl ? _openLink : null,
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 250),
-                    height: 56,
+                    height: 52,
                     decoration: BoxDecoration(
                       color: _isUrl ? _accent : _accent.withOpacity(0.25),
                       borderRadius: BorderRadius.circular(14),
@@ -724,6 +719,42 @@ class _ResultSheetState extends State<_ResultSheet> {
                 ),
               ),
             ],
+          ),
+
+          const SizedBox(height: 12),
+
+          // ── Scan Again button ─────────────────────────────
+          GestureDetector(
+            onTap: widget.onScanAgain,
+            child: Container(
+              width: double.infinity,
+              height: 52,
+              decoration: BoxDecoration(
+                color: Colors.transparent,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: _border, width: 1.5),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.qr_code_scanner_rounded,
+                    color: _textSecondary,
+                    size: 18,
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    "SCAN AGAIN",
+                    style: TextStyle(
+                      color: _textSecondary,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                      letterSpacing: 1.5,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ],
       ),

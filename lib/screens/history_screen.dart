@@ -1,10 +1,20 @@
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:gal/gal.dart';
+import '../models/qr_model.dart';
 import '../services/history_service.dart';
 import '../widgets/qr_widget.dart';
 
-class HistoryScreen extends StatelessWidget {
+class HistoryScreen extends StatefulWidget {
   const HistoryScreen({super.key});
 
+  @override
+  State<HistoryScreen> createState() => _HistoryScreenState();
+}
+
+class _HistoryScreenState extends State<HistoryScreen> {
   // ── CRED-style palette ───────────────────────────────────
   static const Color _bg = Color(0xFF2A2A2A);
   static const Color _surface = Color(0xFF333333);
@@ -13,6 +23,24 @@ class HistoryScreen extends StatelessWidget {
   static const Color _textPrimary = Color(0xFFFFFFFF);
   static const Color _textSecondary = Color(0xFF999999);
   static const Color _border = Color(0xFF3D3D3D);
+
+  List<QrModel> _history = [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadHistory();
+  }
+
+  Future<void> _loadHistory() async {
+    final items = await HistoryService.getHistory();
+    if (mounted)
+      setState(() {
+        _history = items;
+        _loading = false;
+      });
+  }
 
   String _formatDate(DateTime dt) {
     const months = [
@@ -35,19 +63,23 @@ class HistoryScreen extends StatelessWidget {
     return '${months[dt.month - 1]} ${dt.day}, ${dt.year}  •  $h:$m $period';
   }
 
-  void _showQRSheet(BuildContext context, dynamic item) {
+  void _showQRSheet(QrModel item) {
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
-      builder: (_) => _QRBottomSheet(item: item, formatDate: _formatDate),
+      useRootNavigator: true,
+      builder: (_) => Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.of(context).viewPadding.bottom,
+        ),
+        child: _QRBottomSheet(item: item, formatDate: _formatDate),
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final history = HistoryService.getHistory();
-
     return Scaffold(
       backgroundColor: _bg,
       appBar: AppBar(
@@ -101,11 +133,25 @@ class HistoryScreen extends StatelessWidget {
           child: Container(color: _border, height: 1),
         ),
       ),
-      body: history.isEmpty ? _buildEmptyState() : _buildList(context, history),
+      body: _loading
+          ? _buildLoader()
+          : _history.isEmpty
+          ? _buildEmptyState()
+          : _buildList(),
     );
   }
 
-  // ── Empty state ─────────────────────────────────────────
+  // ── Loading spinner ──────────────────────────────────
+  Widget _buildLoader() {
+    return Center(
+      child: CircularProgressIndicator(
+        strokeWidth: 2.5,
+        valueColor: AlwaysStoppedAnimation(_accent),
+      ),
+    );
+  }
+
+  // ── Empty state ──────────────────────────────────────
   Widget _buildEmptyState() {
     return Center(
       child: Column(
@@ -148,12 +194,11 @@ class HistoryScreen extends StatelessWidget {
     );
   }
 
-  // ── List ────────────────────────────────────────────────
-  Widget _buildList(BuildContext context, List history) {
+  // ── List ─────────────────────────────────────────────
+  Widget _buildList() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // header row
         Padding(
           padding: const EdgeInsets.fromLTRB(24, 24, 24, 8),
           child: Row(
@@ -179,7 +224,7 @@ class HistoryScreen extends StatelessWidget {
                   border: Border.all(color: _accent.withOpacity(0.3)),
                 ),
                 child: Text(
-                  "${history.length} items",
+                  "${_history.length} items",
                   style: TextStyle(
                     color: _accent,
                     fontSize: 11,
@@ -190,26 +235,23 @@ class HistoryScreen extends StatelessWidget {
             ],
           ),
         ),
-
         Expanded(
           child: ListView.separated(
             padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
             physics: const BouncingScrollPhysics(),
-            itemCount: history.length,
+            itemCount: _history.length,
             separatorBuilder: (_, __) => const SizedBox(height: 12),
-            itemBuilder: (context, index) {
-              final item = history[index];
-              return _buildHistoryCard(context, item, index);
-            },
+            itemBuilder: (context, index) =>
+                _buildHistoryCard(_history[index], index),
           ),
         ),
       ],
     );
   }
 
-  Widget _buildHistoryCard(BuildContext context, dynamic item, int index) {
+  Widget _buildHistoryCard(QrModel item, int index) {
     return GestureDetector(
-      onTap: () => _showQRSheet(context, item),
+      onTap: () => _showQRSheet(item),
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
@@ -226,7 +268,6 @@ class HistoryScreen extends StatelessWidget {
         ),
         child: Row(
           children: [
-            // index badge
             Container(
               width: 44,
               height: 44,
@@ -247,8 +288,6 @@ class HistoryScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 14),
-
-            // data + date
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -282,8 +321,6 @@ class HistoryScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 10),
-
-            // view arrow
             Container(
               width: 32,
               height: 32,
@@ -306,10 +343,17 @@ class HistoryScreen extends StatelessWidget {
 }
 
 // ── QR Bottom Sheet ─────────────────────────────────────────────────────────
-class _QRBottomSheet extends StatelessWidget {
-  final dynamic item;
+class _QRBottomSheet extends StatefulWidget {
+  final QrModel item;
   final String Function(DateTime) formatDate;
 
+  const _QRBottomSheet({required this.item, required this.formatDate});
+
+  @override
+  State<_QRBottomSheet> createState() => _QRBottomSheetState();
+}
+
+class _QRBottomSheetState extends State<_QRBottomSheet> {
   static const Color _bg = Color(0xFF2A2A2A);
   static const Color _card = Color(0xFF303030);
   static const Color _surface = Color(0xFF333333);
@@ -318,7 +362,80 @@ class _QRBottomSheet extends StatelessWidget {
   static const Color _textSecondary = Color(0xFF999999);
   static const Color _border = Color(0xFF3D3D3D);
 
-  const _QRBottomSheet({required this.item, required this.formatDate});
+  final GlobalKey _qrKey = GlobalKey();
+  bool _downloading = false;
+  bool _downloaded = false;
+
+  Future<void> _downloadQR() async {
+    if (_downloading) return;
+    try {
+      setState(() => _downloading = true);
+      final boundary =
+          _qrKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+      if (boundary == null) return;
+      final ui.Image image = await boundary.toImage(pixelRatio: 3.0);
+      final ByteData? byteData = await image.toByteData(
+        format: ui.ImageByteFormat.png,
+      );
+      if (byteData == null) return;
+      final Uint8List pngBytes = byteData.buffer.asUint8List();
+      await Gal.putImageBytes(
+        pngBytes,
+        name: 'QR_${DateTime.now().millisecondsSinceEpoch}',
+      );
+      if (mounted) {
+        setState(() {
+          _downloading = false;
+          _downloaded = true;
+        });
+        Future.delayed(const Duration(seconds: 2), () {
+          if (mounted) setState(() => _downloaded = false);
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Row(
+              children: [
+                Icon(Icons.check_circle_rounded, color: _accent, size: 18),
+                const SizedBox(width: 10),
+                const Text(
+                  'QR saved to gallery!',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+            backgroundColor: const Color(0xFF303030),
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            margin: const EdgeInsets.all(16),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _downloading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Failed to save: $e',
+              style: const TextStyle(color: Colors.white),
+            ),
+            backgroundColor: const Color(0xFFFF5C5C),
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            margin: const EdgeInsets.all(16),
+          ),
+        );
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -335,11 +452,10 @@ class _QRBottomSheet extends StatelessWidget {
           ),
         ],
       ),
-      padding: const EdgeInsets.fromLTRB(24, 16, 24, 36),
+      padding: const EdgeInsets.fromLTRB(24, 16, 24, 28),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // drag handle
           Container(
             width: 40,
             height: 4,
@@ -350,7 +466,6 @@ class _QRBottomSheet extends StatelessWidget {
           ),
           const SizedBox(height: 20),
 
-          // strip label
           Row(
             children: [
               Container(
@@ -376,25 +491,26 @@ class _QRBottomSheet extends StatelessWidget {
           ),
           const SizedBox(height: 20),
 
-          // QR code on white card
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              boxShadow: [
-                BoxShadow(
-                  color: _accent.withOpacity(0.15),
-                  blurRadius: 24,
-                  spreadRadius: 2,
-                ),
-              ],
+          RepaintBoundary(
+            key: _qrKey,
+            child: Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: [
+                  BoxShadow(
+                    color: _accent.withOpacity(0.15),
+                    blurRadius: 24,
+                    spreadRadius: 2,
+                  ),
+                ],
+              ),
+              child: QRWidget(data: widget.item.data),
             ),
-            child: QRWidget(data: item.data),
           ),
           const SizedBox(height: 20),
 
-          // data chip
           Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -409,7 +525,7 @@ class _QRBottomSheet extends StatelessWidget {
                 const SizedBox(width: 10),
                 Expanded(
                   child: SelectableText(
-                    item.data,
+                    widget.item.data,
                     style: TextStyle(
                       color: _textPrimary,
                       fontSize: 13,
@@ -422,7 +538,6 @@ class _QRBottomSheet extends StatelessWidget {
           ),
           const SizedBox(height: 10),
 
-          // date row
           Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -440,43 +555,118 @@ class _QRBottomSheet extends StatelessWidget {
                 ),
                 const SizedBox(width: 10),
                 Text(
-                  formatDate(item.createdAt),
+                  widget.formatDate(widget.item.createdAt),
                   style: TextStyle(color: _textSecondary, fontSize: 12),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 16),
 
-          // close button
-          GestureDetector(
-            onTap: () => Navigator.pop(context),
-            child: Container(
-              width: double.infinity,
-              height: 54,
-              decoration: BoxDecoration(
-                color: _accent,
-                borderRadius: BorderRadius.circular(14),
-                boxShadow: [
-                  BoxShadow(
-                    color: _accent.withOpacity(0.3),
-                    blurRadius: 16,
-                    offset: const Offset(0, 6),
-                  ),
-                ],
-              ),
-              child: const Center(
-                child: Text(
-                  "CLOSE",
-                  style: TextStyle(
-                    color: Color(0xFF1A1A1A),
-                    fontWeight: FontWeight.w800,
-                    fontSize: 14,
-                    letterSpacing: 2,
+          Row(
+            children: [
+              Expanded(
+                child: GestureDetector(
+                  onTap: _downloadQR,
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 250),
+                    height: 52,
+                    decoration: BoxDecoration(
+                      color: _downloaded ? _accent.withOpacity(0.15) : _accent,
+                      borderRadius: BorderRadius.circular(14),
+                      border: _downloaded
+                          ? Border.all(
+                              color: _accent.withOpacity(0.6),
+                              width: 1.5,
+                            )
+                          : null,
+                      boxShadow: _downloaded
+                          ? []
+                          : [
+                              BoxShadow(
+                                color: _accent.withOpacity(0.35),
+                                blurRadius: 14,
+                                offset: const Offset(0, 5),
+                              ),
+                            ],
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        _downloading
+                            ? SizedBox(
+                                width: 17,
+                                height: 17,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  valueColor: AlwaysStoppedAnimation(
+                                    const Color(0xFF1A1A1A),
+                                  ),
+                                ),
+                              )
+                            : Icon(
+                                _downloaded
+                                    ? Icons.check_rounded
+                                    : Icons.download_rounded,
+                                color: _downloaded
+                                    ? _accent
+                                    : const Color(0xFF1A1A1A),
+                                size: 18,
+                              ),
+                        const SizedBox(width: 8),
+                        Text(
+                          _downloading
+                              ? "Saving…"
+                              : _downloaded
+                              ? "Saved!"
+                              : "Download",
+                          style: TextStyle(
+                            color: _downloaded
+                                ? _accent
+                                : const Color(0xFF1A1A1A),
+                            fontWeight: FontWeight.w800,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: GestureDetector(
+                  onTap: () => Navigator.pop(context),
+                  child: Container(
+                    height: 52,
+                    decoration: BoxDecoration(
+                      color: _surface,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: _border, width: 1.5),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.close_rounded,
+                          color: _textSecondary,
+                          size: 18,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          "Close",
+                          style: TextStyle(
+                            color: _textSecondary,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),
