@@ -1,7 +1,11 @@
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:gal/gal.dart';
 import '../widgets/qr_widget.dart';
-//import '../widgets/text_input.dart';
-//import '../widgets/custom_button.dart';
+import '../widgets/text_input.dart';
+import '../widgets/custom_button.dart';
 import '../services/history_service.dart';
 
 class GenerateQRScreen extends StatefulWidget {
@@ -13,6 +17,11 @@ class _GenerateQRScreenState extends State<GenerateQRScreen>
     with SingleTickerProviderStateMixin {
   TextEditingController controller = TextEditingController();
   String qrData = "";
+  bool _downloading = false;
+  bool _downloaded = false;
+
+  // Key to capture the white QR widget as an image
+  final GlobalKey _qrKey = GlobalKey();
 
   late AnimationController _animController;
   late Animation<double> _fadeAnim;
@@ -49,9 +58,92 @@ class _GenerateQRScreenState extends State<GenerateQRScreen>
 
   void generateQR() {
     if (controller.text.isEmpty) return;
-    setState(() => qrData = controller.text);
+    setState(() {
+      qrData = controller.text;
+      _downloaded = false;
+    });
     HistoryService.addHistory(controller.text);
     _animController.forward(from: 0);
+  }
+
+  Future<void> _downloadQR() async {
+    if (_downloading) return;
+    try {
+      setState(() => _downloading = true);
+
+      // Capture the RepaintBoundary wrapping the white QR box
+      final boundary =
+          _qrKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+      if (boundary == null) return;
+
+      // Render at 3× for crisp gallery image
+      final ui.Image image = await boundary.toImage(pixelRatio: 3.0);
+      final ByteData? byteData = await image.toByteData(
+        format: ui.ImageByteFormat.png,
+      );
+      if (byteData == null) return;
+
+      final Uint8List pngBytes = byteData.buffer.asUint8List();
+
+      // Save to gallery using gal
+      await Gal.putImageBytes(
+        pngBytes,
+        name: 'QR_${DateTime.now().millisecondsSinceEpoch}',
+      );
+
+      if (mounted) {
+        setState(() {
+          _downloading = false;
+          _downloaded = true;
+        });
+        // Reset tick after 2s
+        Future.delayed(const Duration(seconds: 2), () {
+          if (mounted) setState(() => _downloaded = false);
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Row(
+              children: [
+                Icon(Icons.check_circle_rounded, color: _accent, size: 18),
+                const SizedBox(width: 10),
+                const Text(
+                  'QR saved to gallery!',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+            backgroundColor: const Color(0xFF303030),
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            margin: const EdgeInsets.all(16),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _downloading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Failed to save: $e',
+              style: const TextStyle(color: Colors.white),
+            ),
+            backgroundColor: const Color(0xFFFF5C5C),
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            margin: const EdgeInsets.all(16),
+          ),
+        );
+      }
+    }
   }
 
   @override
@@ -78,7 +170,7 @@ class _GenerateQRScreenState extends State<GenerateQRScreen>
             ),
             const SizedBox(width: 10),
             Text(
-              "GENERATE QR",
+              "QR STUDIO",
               style: TextStyle(
                 color: _textPrimary,
                 fontSize: 15,
@@ -335,24 +427,28 @@ class _GenerateQRScreenState extends State<GenerateQRScreen>
               ),
               Padding(
                 padding: const EdgeInsets.all(28),
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(14),
-                    boxShadow: [
-                      BoxShadow(
-                        color: _accent.withOpacity(0.15),
-                        blurRadius: 20,
-                        spreadRadius: 2,
-                      ),
-                    ],
+                child: RepaintBoundary(
+                  key: _qrKey,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(14),
+                      boxShadow: [
+                        BoxShadow(
+                          color: _accent.withOpacity(0.15),
+                          blurRadius: 20,
+                          spreadRadius: 2,
+                        ),
+                      ],
+                    ),
+                    padding: const EdgeInsets.all(16),
+                    child: QRWidget(data: qrData),
                   ),
-                  padding: const EdgeInsets.all(16),
-                  child: QRWidget(data: qrData),
                 ),
               ),
+              // ── Data preview row ──────────────────────────
               Container(
-                margin: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                margin: const EdgeInsets.fromLTRB(20, 0, 20, 16),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 14,
                   vertical: 10,
@@ -374,6 +470,77 @@ class _GenerateQRScreenState extends State<GenerateQRScreen>
                       ),
                     ),
                   ],
+                ),
+              ),
+              // ── Download button ───────────────────────────
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                child: GestureDetector(
+                  onTap: _downloadQR,
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 250),
+                    height: 52,
+                    decoration: BoxDecoration(
+                      color: _downloaded ? _accent.withOpacity(0.15) : _accent,
+                      borderRadius: BorderRadius.circular(14),
+                      border: _downloaded
+                          ? Border.all(
+                              color: _accent.withOpacity(0.6),
+                              width: 1.5,
+                            )
+                          : null,
+                      boxShadow: _downloaded
+                          ? []
+                          : [
+                              BoxShadow(
+                                color: _accent.withOpacity(0.35),
+                                blurRadius: 16,
+                                offset: const Offset(0, 6),
+                              ),
+                            ],
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        _downloading
+                            ? SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  valueColor: AlwaysStoppedAnimation(
+                                    const Color(0xFF1A1A1A),
+                                  ),
+                                ),
+                              )
+                            : Icon(
+                                _downloaded
+                                    ? Icons.check_rounded
+                                    : Icons.download_rounded,
+                                color: _downloaded
+                                    ? _accent
+                                    : const Color(0xFF1A1A1A),
+                                size: 20,
+                              ),
+                        const SizedBox(width: 10),
+                        Text(
+                          _downloading
+                              ? "Saving…"
+                              : _downloaded
+                              ? "Saved to Gallery!"
+                              : "Download to Gallery",
+                          style: TextStyle(
+                            color: _downloaded
+                                ? _accent
+                                : const Color(0xFF1A1A1A),
+                            fontWeight: FontWeight.w800,
+                            fontSize: 14,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ],

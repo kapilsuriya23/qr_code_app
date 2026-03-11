@@ -13,7 +13,7 @@ class ScanQRScreen extends StatefulWidget {
 class _ScanQRScreenState extends State<ScanQRScreen>
     with SingleTickerProviderStateMixin {
   // ── CRED-style palette ───────────────────────────────────
-  //static const Color _bg = Color(0xFF2A2A2A);
+  static const Color _bg = Color(0xFF2A2A2A);
   static const Color _surface = Color(0xFF333333);
   static const Color _card = Color(0xFF303030);
   static const Color _accent = Color(0xFFCCFF00);
@@ -62,13 +62,20 @@ class _ScanQRScreenState extends State<ScanQRScreen>
       context: context,
       backgroundColor: Colors.transparent,
       isDismissible: true,
-      builder: (_) => _ResultSheet(
-        code: code,
-        onClose: () {
-          Navigator.pop(context);
-          setState(() => _hasScanned = false);
-          _pulseController.repeat(reverse: true);
-        },
+      isScrollControlled: true,
+      useRootNavigator: true,
+      builder: (_) => Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.of(context).viewPadding.bottom,
+        ),
+        child: _ResultSheet(
+          code: code,
+          onClose: () {
+            Navigator.pop(context);
+            setState(() => _hasScanned = false);
+            _pulseController.repeat(reverse: true);
+          },
+        ),
       ),
     );
   }
@@ -497,11 +504,23 @@ class _ResultSheetState extends State<_ResultSheet> {
   }
 
   Future<void> _openLink() async {
-    final uri = Uri.parse(
-      widget.code.startsWith('www.') ? 'https://${widget.code}' : widget.code,
-    );
-    if (await canLaunchUrl(uri)) {
+    try {
+      String rawUrl = widget.code.trim();
+      // Prepend scheme if missing
+      if (!rawUrl.startsWith('http://') && !rawUrl.startsWith('https://')) {
+        rawUrl = 'https://$rawUrl';
+      }
+      final uri = Uri.parse(rawUrl);
       await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Could not open link: ${widget.code}'),
+            backgroundColor: const Color(0xFF303030),
+          ),
+        );
+      }
     }
   }
 
@@ -520,7 +539,7 @@ class _ResultSheetState extends State<_ResultSheet> {
           ),
         ],
       ),
-      padding: const EdgeInsets.fromLTRB(24, 16, 24, 36),
+      padding: const EdgeInsets.fromLTRB(24, 16, 24, 28),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
