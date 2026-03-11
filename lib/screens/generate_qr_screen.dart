@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:gal/gal.dart';
 import '../widgets/qr_widget.dart';
-import '../widgets/text_input.dart';
-import '../widgets/custom_button.dart';
+//import '../widgets/text_input.dart';
+//import '../widgets/custom_button.dart';
 import '../services/history_service.dart';
 
 class GenerateQRScreen extends StatefulWidget {

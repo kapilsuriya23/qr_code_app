@@ -13,7 +13,7 @@ class ScanQRScreen extends StatefulWidget {
 class _ScanQRScreenState extends State<ScanQRScreen>
     with SingleTickerProviderStateMixin {
   // ── CRED-style palette ───────────────────────────────────
-  static const Color _bg = Color(0xFF2A2A2A);
+  //static const Color _bg = Color(0xFF2A2A2A);
   static const Color _surface = Color(0xFF333333);
   static const Color _card = Color(0xFF303030);
   static const Color _accent = Color(0xFFCCFF00);
