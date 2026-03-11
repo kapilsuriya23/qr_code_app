@@ -170,7 +170,7 @@ class _ScanQRScreenState extends State<ScanQRScreen>
                 const Spacer(),
                 AnimatedBuilder(
                   animation: _pulseAnim,
-                  builder: (_, __) => Transform.scale(
+                  builder: (_, _) => Transform.scale(
                     scale: _pulseAnim.value,
                     child: _ScanFrame(accent: _accent),
                   ),

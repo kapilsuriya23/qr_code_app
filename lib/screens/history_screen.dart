@@ -35,11 +35,163 @@ class _HistoryScreenState extends State<HistoryScreen> {
 
   Future<void> _loadHistory() async {
     final items = await HistoryService.getHistory();
-    if (mounted)
+    if (mounted) {
       setState(() {
         _history = items;
         _loading = false;
       });
+    }
+  }
+
+  Future<void> _deleteItem(int index) async {
+    await HistoryService.deleteAt(index);
+    setState(() => _history.removeAt(index));
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Row(
+            children: [
+              const Icon(
+                Icons.delete_rounded,
+                color: Color(0xFFFF5C5C),
+                size: 16,
+              ),
+              const SizedBox(width: 10),
+              const Text(
+                'QR code deleted',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          backgroundColor: const Color(0xFF303030),
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          margin: const EdgeInsets.all(16),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    }
+  }
+
+  Future<void> _confirmClearAll() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (_) => Dialog(
+        backgroundColor: const Color(0xFF303030),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 56,
+                height: 56,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFF5C5C).withOpacity(0.12),
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: const Color(0xFFFF5C5C).withOpacity(0.4),
+                    width: 1.5,
+                  ),
+                ),
+                child: const Icon(
+                  Icons.delete_forever_rounded,
+                  color: Color(0xFFFF5C5C),
+                  size: 28,
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                "Clear All History?",
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                "This will permanently delete all your QR codes. This action cannot be undone.",
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: const Color(0xFF999999),
+                  fontSize: 13,
+                  height: 1.5,
+                ),
+              ),
+              const SizedBox(height: 24),
+              Row(
+                children: [
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: () => Navigator.pop(context, false),
+                      child: Container(
+                        height: 48,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF333333),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xFF3D3D3D)),
+                        ),
+                        child: const Center(
+                          child: Text(
+                            "Cancel",
+                            style: TextStyle(
+                              color: Color(0xFF999999),
+                              fontWeight: FontWeight.w700,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: () => Navigator.pop(context, true),
+                      child: Container(
+                        height: 48,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFF5C5C),
+                          borderRadius: BorderRadius.circular(12),
+                          boxShadow: [
+                            BoxShadow(
+                              color: const Color(0xFFFF5C5C).withOpacity(0.3),
+                              blurRadius: 12,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: const Center(
+                          child: Text(
+                            "Delete All",
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (confirmed == true) {
+      await HistoryService.clearAll();
+      setState(() => _history = []);
+    }
   }
 
   String _formatDate(DateTime dt) {
@@ -64,6 +216,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
   }
 
   void _showQRSheet(QrModel item) {
+    final index = _history.indexOf(item);
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
@@ -73,7 +226,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
         padding: EdgeInsets.only(
           bottom: MediaQuery.of(context).viewPadding.bottom,
         ),
-        child: _QRBottomSheet(item: item, formatDate: _formatDate),
+        child: _QRBottomSheet(
+          item: item,
+          formatDate: _formatDate,
+          onDelete: () => _deleteItem(index),
+        ),
       ),
     );
   }
@@ -128,6 +285,45 @@ class _HistoryScreenState extends State<HistoryScreen> {
             ),
           ],
         ),
+        actions: _history.isEmpty
+            ? null
+            : [
+                GestureDetector(
+                  onTap: _confirmClearAll,
+                  child: Container(
+                    margin: const EdgeInsets.only(right: 14),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFF5C5C).withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: const Color(0xFFFF5C5C).withOpacity(0.4),
+                      ),
+                    ),
+                    child: Row(
+                      children: const [
+                        Icon(
+                          Icons.delete_sweep_rounded,
+                          color: Color(0xFFFF5C5C),
+                          size: 15,
+                        ),
+                        SizedBox(width: 5),
+                        Text(
+                          "Clear All",
+                          style: TextStyle(
+                            color: Color(0xFFFF5C5C),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
           child: Container(color: _border, height: 1),
@@ -240,7 +436,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
             padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
             physics: const BouncingScrollPhysics(),
             itemCount: _history.length,
-            separatorBuilder: (_, __) => const SizedBox(height: 12),
+            separatorBuilder: (_, _) => const SizedBox(height: 12),
             itemBuilder: (context, index) =>
                 _buildHistoryCard(_history[index], index),
           ),
@@ -250,92 +446,126 @@ class _HistoryScreenState extends State<HistoryScreen> {
   }
 
   Widget _buildHistoryCard(QrModel item, int index) {
-    return GestureDetector(
-      onTap: () => _showQRSheet(item),
-      child: Container(
-        padding: const EdgeInsets.all(16),
+    return Dismissible(
+      key: ValueKey('${item.data}_${item.createdAt.toIso8601String()}'),
+      direction: DismissDirection.endToStart,
+      onDismissed: (_) => _deleteItem(index),
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 20),
         decoration: BoxDecoration(
-          color: _card,
+          color: const Color(0xFFFF5C5C).withOpacity(0.15),
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: _border, width: 1),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.25),
-              blurRadius: 12,
-              offset: const Offset(0, 4),
+          border: Border.all(color: const Color(0xFFFF5C5C).withOpacity(0.4)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: const [
+            Icon(Icons.delete_rounded, color: Color(0xFFFF5C5C), size: 24),
+            SizedBox(height: 4),
+            Text(
+              "Delete",
+              style: TextStyle(
+                color: Color(0xFFFF5C5C),
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ],
         ),
-        child: Row(
-          children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: _accent.withOpacity(0.12),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: _accent.withOpacity(0.3)),
+      ),
+      child: GestureDetector(
+        onTap: () => _showQRSheet(item),
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: _card,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: _border, width: 1),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.25),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
               ),
-              child: Center(
-                child: Text(
-                  "#${index + 1}",
-                  style: TextStyle(
-                    color: _accent,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 13,
+            ],
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: _accent.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: _accent.withOpacity(0.3)),
+                ),
+                child: Center(
+                  child: Text(
+                    "#${index + 1}",
+                    style: TextStyle(
+                      color: _accent,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13,
+                    ),
                   ),
                 ),
               ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    item.data,
-                    style: TextStyle(
-                      color: _textPrimary,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.data,
+                      style: TextStyle(
+                        color: _textPrimary,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 5),
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.access_time_rounded,
-                        color: _textSecondary,
-                        size: 12,
-                      ),
-                      const SizedBox(width: 5),
-                      Text(
-                        _formatDate(item.createdAt),
-                        style: TextStyle(color: _textSecondary, fontSize: 11),
-                      ),
-                    ],
+                    const SizedBox(height: 5),
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.access_time_rounded,
+                          color: _textSecondary,
+                          size: 12,
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          _formatDate(item.createdAt),
+                          style: TextStyle(color: _textSecondary, fontSize: 11),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              // Swipe hint icon
+              Column(
+                children: [
+                  Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      color: _surface,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: _border),
+                    ),
+                    child: Icon(
+                      Icons.arrow_forward_ios_rounded,
+                      color: _accent,
+                      size: 13,
+                    ),
                   ),
                 ],
               ),
-            ),
-            const SizedBox(width: 10),
-            Container(
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(
-                color: _surface,
-                shape: BoxShape.circle,
-                border: Border.all(color: _border),
-              ),
-              child: Icon(
-                Icons.arrow_forward_ios_rounded,
-                color: _accent,
-                size: 13,
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -346,8 +576,13 @@ class _HistoryScreenState extends State<HistoryScreen> {
 class _QRBottomSheet extends StatefulWidget {
   final QrModel item;
   final String Function(DateTime) formatDate;
+  final VoidCallback onDelete;
 
-  const _QRBottomSheet({required this.item, required this.formatDate});
+  const _QRBottomSheet({
+    required this.item,
+    required this.formatDate,
+    required this.onDelete,
+  });
 
   @override
   State<_QRBottomSheet> createState() => _QRBottomSheetState();
@@ -667,6 +902,46 @@ class _QRBottomSheetState extends State<_QRBottomSheet> {
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 12),
+
+          // ── Delete button ─────────────────────────────────
+          GestureDetector(
+            onTap: () {
+              Navigator.pop(context);
+              widget.onDelete();
+            },
+            child: Container(
+              width: double.infinity,
+              height: 52,
+              decoration: BoxDecoration(
+                color: const Color(0xFFFF5C5C).withOpacity(0.10),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: const Color(0xFFFF5C5C).withOpacity(0.4),
+                  width: 1.5,
+                ),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: const [
+                  Icon(
+                    Icons.delete_outline_rounded,
+                    color: Color(0xFFFF5C5C),
+                    size: 18,
+                  ),
+                  SizedBox(width: 8),
+                  Text(
+                    "Delete this QR",
+                    style: TextStyle(
+                      color: Color(0xFFFF5C5C),
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ],
       ),

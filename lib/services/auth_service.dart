@@ -15,15 +15,18 @@ class AuthService {
     required String password,
   }) async {
     if (name.trim().isEmpty) return 'Name cannot be empty.';
-    if (!email.contains('@') || !email.contains('.'))
+    if (!email.contains('@') || !email.contains('.')) {
       return 'Enter a valid email.';
+    }
+
     if (password.length < 6) return 'Password must be at least 6 characters.';
 
     final prefs = await SharedPreferences.getInstance();
     final users = _loadUsers(prefs);
 
-    if (users.containsKey(email.toLowerCase()))
+    if (users.containsKey(email.toLowerCase())) {
       return 'Account already exists.';
+    }
 
     // Persist new user credentials
     users[email.toLowerCase()] = {'name': name.trim(), 'password': password};
