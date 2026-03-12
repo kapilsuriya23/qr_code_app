@@ -366,7 +366,7 @@ class _LogoutDialog extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              "You'll need to sign in again to access QR Studio.",
+              "You'll need to sign in again to access.",
               textAlign: TextAlign.center,
               style: TextStyle(color: _sub, fontSize: 13),
             ),
